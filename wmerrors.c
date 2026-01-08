@@ -16,21 +16,11 @@
 #include "Zend/zend_builtin_functions.h" /* for zend_fetch_debug_backtrace */
 #include "Zend/zend_exceptions.h" /* for zend_ce_exception */
 
-#if PHP_VERSION_ID >= 80100
 #define wmerrors_error_filename zend_string
-#else
-#define wmerrors_error_filename const char
-#endif
 
-#if PHP_VERSION_ID >= 80000
 #define wmerrors_message zend_string *message
 #define wmerrors_message_args message
 #define WMERRORS_DONT_BAIL E_DONT_BAIL
-#else
-#define wmerrors_message const char *format, va_list args
-#define wmerrors_message_args format, args
-#define WMERRORS_DONT_BAIL 0
-#endif
 
 static int wmerrors_post_deactivate();
 static void wmerrors_cb(int type, wmerrors_error_filename *error_filename, const uint32_t error_lineno, wmerrors_message);
@@ -191,13 +181,8 @@ static void wmerrors_cb(int type, wmerrors_error_filename *error_filename, const
 
 	smart_string_appendl(
 		&new_filename,
-#if PHP_VERSION_ID >= 80100
 		ZSTR_VAL(error_filename),
 		ZSTR_LEN(error_filename)
-#else
-		error_filename,
-		strlen(error_filename)
-#endif
 	);
 	smart_string_0(&new_filename);
 
@@ -207,11 +192,7 @@ static void wmerrors_cb(int type, wmerrors_error_filename *error_filename, const
 	/* Pass through */
 	old_error_cb(
 		orig_type,
-#if PHP_VERSION_ID >= 80100
 		zend_string_init(new_filename.c, new_filename.len, 0),
-#else
-		new_filename.c,
-#endif
 		error_lineno,
 		wmerrors_message_args
 	);
@@ -311,19 +292,7 @@ static void wmerrors_log_error(int type, wmerrors_error_filename *error_filename
 		return;
 	}
 
-#if PHP_VERSION_ID < 80000
-	char *input_message;
-	int input_message_len;
-	va_list my_args;
-
-	/* Don't destroy the caller's va_list */
-	va_copy(my_args, args);
-	/* Write the input message */
-	input_message_len = vspprintf(&input_message, 0, format, my_args);
-	va_end(my_args);
-#else
 	int input_message_len = ZSTR_LEN(message) > INT_MAX ? INT_MAX : ZSTR_LEN(message);
-#endif
 
 	/* Try opening the logging file */
 	/* Set recursion_guard==2 whenever we're doing something to the log file */
@@ -342,21 +311,10 @@ static void wmerrors_log_error(int type, wmerrors_error_filename *error_filename
 	/* Make the initial log line */
 	first_line_len = spprintf(&first_line, 0, "[%s] %s: %.*s at %s on line %u%s",
 			error_time_str, wmerrors_error_type_to_string(type),
-#if PHP_VERSION_ID >= 80000
 			input_message_len, ZSTR_VAL(message),
-#else
-			input_message_len, input_message,
-#endif
-#if PHP_VERSION_ID >= 80100
 			ZSTR_VAL(error_filename),
-#else
-			error_filename,
-#endif
 			error_lineno, PHP_EOL);
 	smart_string_appendl(&our_message, first_line, first_line_len);
-#if PHP_VERSION_ID < 80000
-	efree(input_message);
-#endif
 	efree(first_line);
 
 	/* Write the request info */
@@ -509,12 +467,6 @@ static void wmerrors_show_message(int type, wmerrors_error_filename *error_filen
 		return;
 	}
 
-#if PHP_VERSION_ID < 80000
-	va_list my_args;
-	/* Don't destroy the caller's va_list */
-	va_copy(my_args, args);
-#endif
-
 	/* Read the contents */
 	our_message = php_stream_copy_to_mem(stream, maxlen, 0);
 	php_stream_close(stream);
@@ -524,11 +476,7 @@ static void wmerrors_show_message(int type, wmerrors_error_filename *error_filen
 		if (*p == '$') {
 			if (!strncmp(p, "$file", sizeof("$file")-1)) {
 				zend_string *str = wmerrors_escape_html_entities(
-#if PHP_VERSION_ID >= 80100
 					ZSTR_VAL(error_filename), ZSTR_LEN(error_filename)
-#else
-					error_filename, strlen(error_filename)
-#endif
 				);
 				smart_string_appendl(&expanded, ZSTR_VAL(str), ZSTR_LEN(str));
 				zend_string_release(str);
@@ -537,17 +485,8 @@ static void wmerrors_show_message(int type, wmerrors_error_filename *error_filen
 				smart_string_append_unsigned(&expanded, (zend_ulong)error_lineno);
 				p += sizeof("line") - 1;
 			} else if (!strncmp(p, "$message", sizeof("$message")-1)) {
-#if PHP_VERSION_ID >= 80000
 				zend_string *str = wmerrors_escape_html_entities(ZSTR_VAL(message), ZSTR_LEN(message));
 				smart_string_appendl(&expanded, ZSTR_VAL(str), ZSTR_LEN(str));
-#else
-				/* Don't destroy args */
-				char *buf;
-				size_t len = vspprintf(&buf, 0, format, my_args);
-				zend_string *str = wmerrors_escape_html_entities(buf, len);
-				smart_string_appendl(&expanded, ZSTR_VAL(str), ZSTR_LEN(str));
-				efree(buf);
-#endif
 				zend_string_release(str);
 				p += sizeof("message") - 1;
 			} else {
@@ -575,9 +514,6 @@ static void wmerrors_show_message(int type, wmerrors_error_filename *error_filen
 
 	/* Clean up */
 	smart_string_free(&expanded);
-#if PHP_VERSION_ID < 80000
-	va_end(my_args);
-#endif
 	zend_string_release(our_message);
 }
 
@@ -621,16 +557,6 @@ PHP_FUNCTION(wmerrors_malloc_test) {
 static void wmerrors_execute_file(int type, wmerrors_error_filename *error_filename, const uint32_t error_lineno, wmerrors_message) {
 	/* Copy the error message into PG(...), as in php_error_cb(), so that the
 	 * invoked script can get the error details from error_get_last(). */
-#if PHP_VERSION_ID < 80000
-	char *buffer;
-	size_t buffer_len;
-	va_list my_args;
-
-	/* Don't destroy the caller's va_list */
-	va_copy(my_args, args);
-	buffer_len = vspprintf(&buffer, PG(log_errors_max_len), format, my_args);
-	va_end(my_args);
-#endif
 
 	if (PG(last_error_message)) {
 		free(PG(last_error_message));
@@ -641,28 +567,12 @@ static void wmerrors_execute_file(int type, wmerrors_error_filename *error_filen
 		PG(last_error_file) = NULL;
 	}
 	if (!error_filename) {
-#if PHP_VERSION_ID >= 80100
 		error_filename = ZSTR_KNOWN(ZEND_STR_UNKNOWN_CAPITALIZED);
-#else
-		error_filename = "Unknown";
-#endif
 	}
 	PG(last_error_type) = type;
-#if PHP_VERSION_ID >= 80000
 	PG(last_error_message) = zend_string_copy(message);
-#else
-	PG(last_error_message) = strndup(buffer, buffer_len);
-#endif
-#if PHP_VERSION_ID >= 80100
 	PG(last_error_file) = zend_string_copy(error_filename);
-#else
-	PG(last_error_file) = strdup(error_filename);
-#endif
 	PG(last_error_lineno) = error_lineno;
-
-#if PHP_VERSION_ID < 80000
-	efree(buffer);
-#endif
 
 	/* Open the file and execute it as PHP.
 	 *
@@ -685,12 +595,9 @@ static void wmerrors_execute_file(int type, wmerrors_error_filename *error_filen
 	zend_file_handle file_handle;
 	zend_op_array *new_op_array;
 
-#if PHP_VERSION_ID >= 80100
 	zend_stream_init_filename(&file_handle, WMERRORS_G(error_script_file));
 	ret = php_stream_open_for_zend_ex(&file_handle, STREAM_OPEN_FOR_INCLUDE);
-#else
-	ret = php_stream_open_for_zend_ex(WMERRORS_G(error_script_file), &file_handle, STREAM_OPEN_FOR_INCLUDE);
-#endif
+
 	if (ret == SUCCESS) {
 		new_op_array = zend_compile_file(&file_handle, ZEND_INCLUDE);
 		if (new_op_array) {
