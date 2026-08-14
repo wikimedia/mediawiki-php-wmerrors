@@ -1,6 +1,12 @@
 This is an extension for enhancing and customising the handling of PHP errors.
 
-Compile and install it in the usual way, there are no special dependencies:
+Install it with PIE (https://github.com/php/pie), which builds the extension and
+enables it:
+
+  pie install wikimedia/wmerrors
+
+To instead build from a checkout, compile and install in the usual way. There
+are no special dependencies:
 
   phpize
   ./configure

@@ -1,0 +1,12 @@
+{
+	"name": "wikimedia/wmerrors",
+	"description": "PHP extension for enhancing and customising the handling of PHP errors",
+	"type": "php-ext",
+	"license": "MIT",
+	"require": {
+		"php": ">=8.2"
+	},
+	"php-ext": {
+		"extension-name": "wmerrors"
+	}
+}
