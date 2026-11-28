@@ -211,7 +211,7 @@ static void wmerrors_get_concise_backtrace(smart_string *s) {
 
 	if (Z_TYPE(trace) != IS_ARRAY) {
 		/* Not supposed to happen */
-		zval_dtor(&trace);
+		zval_ptr_dtor_nogc(&trace);
 		return;
 	}
 
@@ -239,7 +239,7 @@ static void wmerrors_get_concise_backtrace(smart_string *s) {
 
 		zend_string_free(basename);
 	} ZEND_HASH_FOREACH_END();
-	zval_dtor(&trace);
+	zval_ptr_dtor_nogc(&trace);
 }
 
 static php_stream * wmerrors_open_log_file(const char* stream_name) {
@@ -373,7 +373,7 @@ static void wmerrors_write_full_backtrace(smart_string * s) {
 	status = call_user_function(NULL, &exception, &backtrace_fname,
 		&trace, 0, NULL);
 
-	zval_dtor(&backtrace_fname);
+	zval_ptr_dtor_nogc(&backtrace_fname);
 	zval_ptr_dtor(&exception);
 	if (status != SUCCESS) {
 		return;
@@ -384,7 +384,7 @@ static void wmerrors_write_full_backtrace(smart_string * s) {
 	smart_string_appendl(s, Z_STRVAL(trace), Z_STRLEN(trace));
 	smart_string_appends(s, PHP_EOL);
 
-	zval_dtor(&trace);
+	zval_ptr_dtor_nogc(&trace);
 }
 
 /**
